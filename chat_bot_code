@@ -1,0 +1,107 @@
+import os
+import gradio as gr
+from groq import Groq
+
+GROQ_API_KEY = "your_api_key_here"
+os.environ["GROQ_API_KEY"] = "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"
+
+client = Groq()
+chat_history = []
+
+def chat_with_llm(user_prompt):
+    global chat_history
+    chat_history.append({"role": "user", "content": user_prompt})
+
+    messages = [
+        {"role": "system", "content": "You are a helpful assistant"},
+        *chat_history
+    ]
+
+    try:
+        response = client.chat.completions.create(
+            model="llama-3.1-8b-instant",
+            messages=messages
+        )
+
+        assistant_response = response.choices[0].message.content
+        chat_history.append({"role": "assistant", "content": assistant_response})
+
+        return [(m["content"], None) if m["role"]=="user"
+                else (None, m["content"]) for m in chat_history]
+
+    except Exception as e:
+        return [(None, f"Error: {str(e)}")]
+
+
+def user_message(message, history):
+    history = history + [(message, None)]
+    return "", history
+
+
+def bot_reply(history):
+    user_prompt = history[-1][0]
+    reply = chat_with_llm(user_prompt)[-1][1]
+    history[-1] = (user_prompt, reply)
+    return history
+
+
+custom_css = """
+.gradio-container{
+background:linear-gradient(120deg,#1f1c2c,#928dab);
+color:white;
+}
+
+#chatbot{
+height:500px;
+border-radius:12px;
+}
+
+#inputbox textarea{
+background:#2c2f4a;
+color:white;
+border-radius:10px;
+}
+
+.gr-button{
+background:#6C63FF;
+border:none;
+border-radius:10px;
+}
+
+.sidebar{
+background:#111;
+padding:15px;
+border-radius:10px;
+}
+"""
+
+
+with gr.Blocks(css=custom_css) as interface:
+
+    gr.Markdown("# 🤖 SEPSIS AI Chatbot")
+
+    with gr.Row():
+
+        with gr.Column(scale=1):
+            gr.Markdown("### ⚙ Settings")
+            clear_btn = gr.Button("🗑 Clear Chat")
+            gr.Markdown("Model: LLaMA-3.1-8B")
+
+        with gr.Column(scale=4):
+
+            chatbot = gr.Chatbot(elem_id="chatbot")
+
+            msg = gr.Textbox(
+                placeholder="Type your message...",
+                elem_id="inputbox"
+            )
+
+            send = gr.Button("Send")
+
+    send.click(user_message, [msg, chatbot], [msg, chatbot]).then(
+        bot_reply, chatbot, chatbot
+    )
+
+    clear_btn.click(lambda: [], None, chatbot)
+
+interface.launch()
